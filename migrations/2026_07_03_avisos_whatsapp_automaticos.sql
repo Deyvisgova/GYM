@@ -1,0 +1,21 @@
+CREATE TABLE IF NOT EXISTS avisos_whatsapp (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    socio_id INT NOT NULL,
+    suscripcion_id INT NULL,
+    tipo ENUM('cumpleanios','vencimiento','renovacion') NOT NULL,
+    fecha_evento DATE NOT NULL,
+    clave_unica VARCHAR(120) NOT NULL,
+    mensaje TEXT NOT NULL,
+    estado ENUM('pendiente','enviado','error','sin_configurar') NOT NULL DEFAULT 'pendiente',
+    intentos TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    respuesta VARCHAR(500) NULL,
+    enviado_at DATETIME NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_aviso_clave (clave_unica),
+    KEY idx_aviso_estado (estado, fecha_evento),
+    KEY idx_aviso_socio (socio_id, created_at),
+    CONSTRAINT fk_aviso_socio FOREIGN KEY (socio_id) REFERENCES socios(id) ON DELETE CASCADE,
+    CONSTRAINT fk_aviso_suscripcion FOREIGN KEY (suscripcion_id) REFERENCES suscripciones(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
