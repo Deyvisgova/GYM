@@ -1,0 +1,1 @@
+-- Migración idempotente ejecutable: php app/config/migrate_sire.php

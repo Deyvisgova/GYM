@@ -138,6 +138,10 @@ $config = Configuracion::getInfo();
                                             data-minimo="<?= (int)$p['stock_minimo'] ?>"
                                             data-tipo="<?= htmlspecialchars($p['tipo_item'] ?? 'producto') ?>"
                                             data-controla-stock="<?= !empty($p['controla_stock']) ? '1' : '0' ?>"
+                                            data-afectacion="<?= htmlspecialchars($p['afectacion_igv'] ?? '10') ?>"
+                                            data-unidad-sunat="<?= htmlspecialchars($p['unidad_medida_sunat'] ?? 'NIU') ?>"
+                                            data-codigo-sunat="<?= htmlspecialchars($p['codigo_sunat'] ?? '') ?>"
+                                            data-incluye-igv="<?= !empty($p['precio_incluye_igv']) ? '1' : '0' ?>"
                                             data-bs-toggle="modal" data-bs-target="#modalProducto" title="Editar">
                                         <i class="fas fa-edit"></i>
                                     </button>
@@ -233,6 +237,11 @@ $config = Configuracion::getInfo();
                                 <input type="number" min="0" class="form-control rounded-3" name="stock_minimo" id="prod_stock_minimo" placeholder="5" value="5">
                                 <label for="prod_stock_minimo" class="text-muted ms-2"><i class="fas fa-bell me-2"></i>Stock Mínimo</label>
                             </div>
+                            <div class="col-12"><div class="alert alert-light border mb-0"><strong><i class="fas fa-receipt me-2"></i>Configuración tributaria SUNAT</strong></div></div>
+                            <div class="col-md-4 form-floating mb-3"><select name="afectacion_igv" id="prod_afectacion" class="form-select"><option value="10" selected>Gravado con IGV</option><option value="20">Exonerado</option><option value="30">Inafecto</option></select><label for="prod_afectacion" class="ms-2">Afectación IGV</label></div>
+                            <div class="col-md-4 form-floating mb-3"><select name="unidad_medida_sunat" id="prod_unidad_sunat" class="form-select"><option value="NIU">Unidad (NIU)</option><option value="ZZ">Servicio (ZZ)</option></select><label for="prod_unidad_sunat" class="ms-2">Unidad SUNAT</label></div>
+                            <div class="col-md-4 form-floating mb-3"><input name="codigo_sunat" id="prod_codigo_sunat" maxlength="20" class="form-control" placeholder="Código"><label for="prod_codigo_sunat" class="ms-2">Código SUNAT (opcional)</label></div>
+                            <div class="col-12 form-check form-switch ms-2 mb-2"><input type="checkbox" id="prod_incluye_igv" class="form-check-input" checked disabled><label for="prod_incluye_igv" class="form-check-label">El precio de venta incluye IGV</label><div class="small text-muted">El POS trabaja siempre con precios finales para evitar diferencias al cobrar.</div></div>
                             <div class="col-md-4 form-floating mb-3 grupo-lote-inicial">
                                 <input type="text" maxlength="80" class="form-control rounded-3" name="lote" id="prod_lote" placeholder="Lote">
                                 <label for="prod_lote" class="text-muted ms-2"><i class="fas fa-barcode me-2"></i>Lote inicial</label>
@@ -341,6 +350,10 @@ $config = Configuracion::getInfo();
                 $('.grupo-lote-inicial').hide();
                 $('#prod_tipo').val($(this).data('tipo') || 'producto');
                 $('#prod_controla_stock').prop('checked', $(this).attr('data-controla-stock') === '1');
+                $('#prod_afectacion').val($(this).data('afectacion') || '10');
+                $('#prod_unidad_sunat').val($(this).attr('data-unidad-sunat') || 'NIU');
+                $('#prod_codigo_sunat').val($(this).attr('data-codigo-sunat') || '');
+                $('#prod_incluye_igv').prop('checked', $(this).attr('data-incluye-igv') === '1');
                 actualizarTipoArticulo();
             });
 
@@ -355,6 +368,7 @@ $config = Configuracion::getInfo();
                 $('.grupo-lote-inicial').show();
                 $('#prod_tipo').val('producto');
                 $('#prod_controla_stock').prop('checked', true);
+                $('#prod_afectacion').val('10'); $('#prod_unidad_sunat').val('NIU'); $('#prod_codigo_sunat').val(''); $('#prod_incluye_igv').prop('checked', true);
                 actualizarTipoArticulo();
                 document.getElementById('nuevaCategoriaPanel').classList.add('d-none');
                 document.getElementById('categoriaError').classList.add('d-none');

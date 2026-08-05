@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/Facturacion.php';
 class Venta {
     private $conn;
 
@@ -14,19 +15,78 @@ class Venta {
      * 3. Reduce el stock de cada producto vendido
      * 4. Suma el total a `cajas.total_ventas`
      */
-    public function registrarVenta($caja_id, $socio_id, $cliente_id, $total, $metodo_pago, $carrito, $descuento = 0, $usuarioId = null) {
+    public function registrarVenta($caja_id, $socio_id, $cliente_id, $metodo_pago, $carrito, $descuento = 0, $usuarioId = null, $tipoComprobante = 'boleta', $referenciaPago = '', $efectivoRecibido = null, $informacionAdicional = ''): array {
         try {
             $this->conn->beginTransaction();
 
+            $stmtCajaActiva = $this->conn->prepare("SELECT id FROM cajas WHERE id=:id AND usuario_id=:usuario AND estado='abierta' FOR UPDATE");
+            $stmtCajaActiva->execute(['id' => $caja_id, 'usuario' => $usuarioId]);
+            if (!$stmtCajaActiva->fetchColumn()) throw new RuntimeException('caja_cerrada');
+
+            $stmtRol = $this->conn->prepare('SELECT rol FROM usuarios WHERE id=:id LIMIT 1');
+            $stmtRol->execute(['id' => $usuarioId]);
+            if ((float)$descuento > 0 && $stmtRol->fetchColumn() !== 'admin') throw new RuntimeException('descuento_no_autorizado');
+
+            if (!in_array($metodo_pago, ['efectivo','tarjeta','billetera'], true)) throw new RuntimeException('metodo_invalido');
+            if (!in_array($tipoComprobante, ['nota','boleta','factura'], true)) throw new RuntimeException('comprobante_invalido');
+            if ($metodo_pago !== 'efectivo' && trim((string)$referenciaPago) === '') throw new RuntimeException('referencia_requerida');
+
+            $cliente = null;
+            if ($cliente_id) {
+                $stmtCliente = $this->conn->prepare('SELECT tipo_documento,numero_documento,nombre_razon_social,estado FROM clientes WHERE id=:id LIMIT 1');
+                $stmtCliente->execute(['id' => $cliente_id]);
+                $cliente = $stmtCliente->fetch(PDO::FETCH_ASSOC);
+                if (!$cliente || $cliente['estado'] !== 'activo') throw new RuntimeException('cliente_invalido');
+                if ($tipoComprobante === 'factura' && $cliente['tipo_documento'] !== 'ruc') throw new RuntimeException('ruc_requerido');
+            } elseif ($tipoComprobante === 'factura') {
+                throw new RuntimeException('ruc_requerido');
+            }
+
+            $stmtProducto = $this->conn->prepare("SELECT p.id,p.nombre,p.precio_venta,p.stock,p.controla_stock,p.tipo_item,p.afectacion_igv,p.estado,c.estado categoria_estado FROM productos p INNER JOIN categorias c ON c.id=p.categoria_id WHERE p.id=:id FOR UPDATE");
+            $itemsValidados = [];
+            $subtotalVenta = 0.0;
+            foreach ($carrito as $itemCarrito) {
+                $cantidad = (int)($itemCarrito['cantidad'] ?? 0);
+                $stmtProducto->execute(['id' => (int)($itemCarrito['id'] ?? 0)]);
+                $producto = $stmtProducto->fetch(PDO::FETCH_ASSOC);
+                if (!$producto || $producto['estado'] !== 'activo' || $producto['categoria_estado'] !== 'activo' || $cantidad < 1) {
+                    throw new RuntimeException('producto_no_disponible');
+                }
+                $precio = round((float)$producto['precio_venta'], 2);
+                $linea = round($precio * $cantidad, 2);
+                $subtotalVenta += $linea;
+                $itemsValidados[] = $producto + ['cantidad' => $cantidad, 'precio' => $precio, 'subtotal' => $linea];
+            }
+            $subtotalVenta = round($subtotalVenta, 2);
+            $descuento = round((float)$descuento, 2);
+            if ($descuento < 0 || $descuento > $subtotalVenta) throw new RuntimeException('descuento_invalido');
+            $total = round($subtotalVenta - $descuento, 2);
+            if ($tipoComprobante === 'boleta' && $total > 700.00) {
+                $dniValido = $cliente
+                    && $cliente['estado'] === 'activo'
+                    && $cliente['tipo_documento'] === 'dni'
+                    && preg_match('/^\d{8}$/', (string)$cliente['numero_documento'])
+                    && trim((string)$cliente['nombre_razon_social']) !== '';
+                if (!$dniValido) throw new RuntimeException('dni_requerido_boleta');
+            }
+            if ($metodo_pago === 'efectivo' && ($efectivoRecibido === null || (float)$efectivoRecibido < $total)) throw new RuntimeException('efectivo_insuficiente');
+            $efectivoRecibido = $metodo_pago === 'efectivo' ? round((float)$efectivoRecibido, 2) : null;
+            $vuelto = $metodo_pago === 'efectivo' ? round($efectivoRecibido - $total, 2) : null;
+
             // 1. Cabecera de venta
-            $stmt = $this->conn->prepare("INSERT INTO ventas (caja_id, socio_id, cliente_id, total, descuento, metodo_pago) 
-                                          VALUES (:caja_id, :socio_id, :cliente_id, :total, :descuento, :metodo_pago)");
+            $stmt = $this->conn->prepare("INSERT INTO ventas (caja_id,socio_id,cliente_id,total,descuento,metodo_pago,tipo_comprobante,referencia_pago,informacion_adicional,efectivo_recibido,vuelto)
+                                          VALUES (:caja_id,:socio_id,:cliente_id,:total,:descuento,:metodo_pago,:tipo_comprobante,:referencia_pago,:informacion_adicional,:efectivo_recibido,:vuelto)");
             $stmt->bindParam(':caja_id',     $caja_id,    PDO::PARAM_INT);
             $stmt->bindValue(':socio_id',    $socio_id ?: null, PDO::PARAM_INT);
             $stmt->bindValue(':cliente_id',  $cliente_id ?: null, PDO::PARAM_INT);
             $stmt->bindParam(':total',       $total);
             $stmt->bindParam(':descuento',   $descuento);
             $stmt->bindParam(':metodo_pago', $metodo_pago);
+            $stmt->bindParam(':tipo_comprobante', $tipoComprobante);
+            $stmt->bindValue(':referencia_pago', $referenciaPago ?: null);
+            $stmt->bindValue(':informacion_adicional', trim((string)$informacionAdicional) ?: null);
+            $stmt->bindValue(':efectivo_recibido', $efectivoRecibido);
+            $stmt->bindValue(':vuelto', $vuelto);
             $stmt->execute();
             $venta_id = $this->conn->lastInsertId();
 
@@ -37,8 +97,8 @@ class Venta {
             $stmtStock = $this->conn->prepare("UPDATE productos SET stock=:stock WHERE id=:producto_id");
             $stmtMovimiento = $this->conn->prepare("INSERT INTO movimientos_inventario(producto_id,usuario_id,tipo,cantidad,stock_anterior,stock_nuevo,motivo,referencia_tipo,referencia_id) VALUES(:producto,:usuario,'venta',:cantidad,:anterior,:nuevo,'Salida automática por venta','venta',:venta)");
             
-            foreach ($carrito as $item) {
-                $subtotal = $item['precio'] * $item['cantidad'];
+            foreach ($itemsValidados as $item) {
+                $subtotal = $item['subtotal'];
                 
                 $stmtDetalle->bindParam(':venta_id',       $venta_id,        PDO::PARAM_INT);
                 $stmtDetalle->bindParam(':producto_id',    $item['id'],      PDO::PARAM_INT);
@@ -47,12 +107,12 @@ class Venta {
                 $stmtDetalle->bindParam(':subtotal',       $subtotal);
                 $stmtDetalle->execute();
 
-                if ((int) ($item['controla_stock'] ?? 1) === 1) {
+                if ((int) $item['controla_stock'] === 1) {
                     $stmtStockActual->execute(['producto_id'=>$item['id']]);
                     $stockInfo=$stmtStockActual->fetch(PDO::FETCH_ASSOC);$stockAnterior=(int)$stockInfo['stock'];
-                    if((int)$stockInfo['disponible']<(int)$item['cantidad']) throw new RuntimeException('Stock vendible insuficiente');
+                    if((int)$stockInfo['disponible']<(int)$item['cantidad']) throw new RuntimeException('stock_insuficiente');
                     $stockNuevo=$stockAnterior-(int)$item['cantidad'];
-                    if($stockNuevo<0) throw new RuntimeException('Stock insuficiente');
+                    if($stockNuevo<0) throw new RuntimeException('stock_insuficiente');
                     $stmtStock->execute(['stock'=>$stockNuevo,'producto_id'=>$item['id']]);
                     $stmtMovimiento->execute(['producto'=>$item['id'],'usuario'=>$usuarioId?:null,'cantidad'=>$item['cantidad'],'anterior'=>$stockAnterior,'nuevo'=>$stockNuevo,'venta'=>$venta_id]);
                     $this->descontarLotes((int)$item['id'],(int)$item['cantidad']);
@@ -65,12 +125,20 @@ class Venta {
             $stmtCaja->bindParam(':caja_id', $caja_id, PDO::PARAM_INT);
             $stmtCaja->execute();
 
-            $this->conn->commit();
-            return $venta_id;
+            $comprobante = Facturacion::registrarVentaPos($this->conn,(int)$venta_id,$tipoComprobante,(int)$cliente_id,(int)$usuarioId,$itemsValidados,(float)$descuento,(float)$total);
 
-        } catch (Exception $e) {
-            $this->conn->rollBack();
-            return false;
+            $this->conn->commit();
+            $itemsAuditoria = array_map(static fn(array $item): array => [
+                'id' => (int)$item['id'], 'nombre' => $item['nombre'], 'cantidad' => (int)$item['cantidad'], 'precio' => (float)$item['precio'],
+            ], $itemsValidados);
+            return ['ok' => true, 'venta_id' => (int)$venta_id, 'subtotal' => $subtotalVenta, 'total' => $total, 'vuelto' => $vuelto, 'items' => $itemsAuditoria, 'comprobante' => $comprobante];
+
+        } catch (Throwable $e) {
+            if ($this->conn->inTransaction()) $this->conn->rollBack();
+            error_log('Venta POS fallida: ' . $e->getMessage());
+            $permitidos = ['caja_cerrada','descuento_no_autorizado','metodo_invalido','comprobante_invalido','referencia_requerida','cliente_invalido','ruc_requerido','dni_requerido_boleta','producto_no_disponible','descuento_invalido','efectivo_insuficiente','stock_insuficiente','serie_no_configurada'];
+            $error = in_array($e->getMessage(), $permitidos, true) ? $e->getMessage() : 'error_procesar';
+            return ['ok' => false, 'error' => $error];
         }
     }
 
@@ -82,21 +150,22 @@ class Venta {
 
     // Historial filtrable con socios y cajero
     public function obtenerHistorialFiltrado($desde, $hasta, $busqueda = '', $usuarioId = null) {
-        $sql = "SELECT v.id, v.fecha, v.total, v.descuento, v.metodo_pago,
+        $sql = "SELECT v.id, v.fecha, v.total, v.descuento, v.metodo_pago, v.tipo_comprobante, v.referencia_pago,
                        c.usuario_id, u.nombre as cajero,
-                       IFNULL(s.nombre, 'Cliente General') as cliente
+                       COALESCE(cl.nombre_razon_social, s.nombre, 'Cliente General') as cliente
                 FROM ventas v
                 INNER JOIN cajas c ON v.caja_id = c.id
                 INNER JOIN usuarios u ON c.usuario_id = u.id
                 LEFT JOIN socios s ON v.socio_id = s.id
+                LEFT JOIN clientes cl ON v.cliente_id = cl.id
                 WHERE DATE(v.fecha) BETWEEN :desde AND :hasta";
         if ($usuarioId) {
             $sql .= " AND c.usuario_id = :usuario_id";
         }
         if (!empty($busqueda)) {
-            $sql .= " AND (s.nombre LIKE :busqueda OR u.nombre LIKE :busqueda2)";
+            $sql .= " AND (s.nombre LIKE :busqueda OR cl.nombre_razon_social LIKE :busqueda2 OR cl.numero_documento LIKE :busqueda3 OR u.nombre LIKE :busqueda4)";
         }
-        $sql .= " ORDER BY v.fecha DESC LIMIT 200";
+        $sql .= " ORDER BY v.fecha DESC";
 
         $stmt = $this->conn->prepare($sql);
         $stmt->bindParam(':desde', $desde);
@@ -108,6 +177,8 @@ class Venta {
             $like = '%' . $busqueda . '%';
             $stmt->bindParam(':busqueda', $like);
             $stmt->bindParam(':busqueda2', $like);
+            $stmt->bindParam(':busqueda3', $like);
+            $stmt->bindParam(':busqueda4', $like);
         }
         $stmt->execute();
         return $stmt->fetchAll(PDO::FETCH_ASSOC);

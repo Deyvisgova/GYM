@@ -286,6 +286,14 @@ $is_active = function($path) use ($current_uri) {
                     <a class="list-group-item list-group-item-action rounded mb-1 <?= $is_active('/auditoria') ?>" href="/auditoria/index">
                         <i class="fas fa-clipboard-check w-20px text-center"></i> Auditoría
                     </a>
+
+                    <p class="text-dark fw-bold ms-3 mt-4 mb-2 fs-6">Gesti&oacute;n tributaria</p>
+                    <a class="list-group-item list-group-item-action rounded mb-1 <?= $is_active('/facturacion') ?>" href="/facturacion/index">
+                        <i class="fas fa-file-invoice-dollar w-20px text-center"></i> Comprobantes electrónicos
+                    </a>
+                    <a class="list-group-item list-group-item-action rounded mb-1 <?= $is_active('/sire') ?>" href="/sire/index">
+                        <i class="fas fa-book-open w-20px text-center"></i> Libros electrónicos (SIRE)
+                    </a>
                 <?php endif; ?>
                 <p class="text-dark fw-bold ms-3 mt-4 mb-2 fs-6">Sistema</p>
                 <form method="POST" action="/auth/logout" class="m-0">

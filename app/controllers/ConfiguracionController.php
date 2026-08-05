@@ -4,7 +4,7 @@ require_once '../app/models/Configuracion.php';
 class ConfiguracionController {
 
     private function verificarAuth() {
-        if (!isset($_SESSION['user_id'])) {
+        if (!isset($_SESSION['user_id']) || ($_SESSION['user_rol'] ?? '') !== 'admin') {
             header('Location: /auth/index');
             exit;
         }
@@ -37,10 +37,14 @@ class ConfiguracionController {
                 }
             }
 
+            $ruc=preg_replace('/\D/','',(string)($_POST['ruc']??''));$ubigeo=preg_replace('/\D/','',(string)($_POST['ubigeo']??''));
+            if(!preg_match('/^\d{11}$/',$ruc)||($ubigeo!==''&&!preg_match('/^\d{6}$/',$ubigeo))||trim((string)($_POST['razon_social']??''))===''){header('Location: /configuracion/index?error=datos_fiscales');exit;}
             $data = [
                 'nombre' => $_POST['nombre'],
-                'ruc' => $_POST['ruc'],
+                'razon_social' => trim($_POST['razon_social']),
+                'ruc' => $ruc,
                 'direccion' => $_POST['direccion'],
+                'ubigeo' => $ubigeo,
                 'telefono' => $_POST['telefono'],
                 'email' => $_POST['email'],
                 'logo' => $nombre_logo,

@@ -102,13 +102,22 @@ $metodos = [
                     <div class="d-flex gap-3">
                         <div class="method-icon bg-primary bg-opacity-10 text-primary flex-shrink-0"><i class="fas fa-receipt"></i></div>
                         <div>
-                            <div class="d-flex align-items-center flex-wrap gap-2 mb-1"><strong>Venta #<?= (int) $venta['id'] ?></strong><span class="method-badge method-<?= htmlspecialchars($venta['metodo_pago']) ?>"><i class="fas <?= $info[1] ?> me-1"></i><?= $info[0] ?></span></div>
+                            <div class="d-flex align-items-center flex-wrap gap-2 mb-1"><strong>Venta #<?= (int) $venta['id'] ?></strong><span class="method-badge method-<?= htmlspecialchars($venta['metodo_pago']) ?>"><i class="fas <?= $info[1] ?> me-1"></i><?= $info[0] ?></span><span class="badge bg-light text-dark border"><?= htmlspecialchars(ucfirst($venta['tipo_comprobante'] ?? 'boleta')) ?></span></div>
                             <div class="fw-semibold text-dark"><?= htmlspecialchars($venta['cliente']) ?></div>
                             <small class="text-muted"><i class="far fa-clock me-1"></i><?= date('d/m/Y H:i', strtotime($venta['fecha'])) ?><?php if ($esAdmin): ?> · <i class="fas fa-user-tie mx-1"></i><?= htmlspecialchars($venta['cajero']) ?><?php endif; ?></small>
                             <?php if ((float) $venta['descuento'] > 0): ?><div class="small text-danger mt-1">Descuento: -<?= $moneda ?><?= number_format($venta['descuento'], 2) ?></div><?php endif; ?>
+                            <?php if (!empty($venta['referencia_pago'])): ?><div class="small text-muted mt-1">Operación: <?= htmlspecialchars($venta['referencia_pago']) ?></div><?php endif; ?>
                         </div>
                     </div>
-                    <div class="sale-total text-end align-self-center"><small class="text-muted d-block">Total</small><strong class="fs-4 text-dark"><?= $moneda ?><?= number_format($venta['total'], 2) ?></strong><button type="button" class="btn btn-sm btn-outline-primary rounded-pill d-block ms-md-auto mt-2 detail-button" data-id="<?= (int) $venta['id'] ?>" data-total="<?= htmlspecialchars($moneda . number_format($venta['total'], 2), ENT_QUOTES) ?>" data-client="<?= htmlspecialchars($venta['cliente'], ENT_QUOTES) ?>"><i class="fas fa-eye me-1"></i>Ver detalle</button></div>
+                    <div class="sale-total text-end align-self-center">
+                        <small class="text-muted d-block">Total</small>
+                        <strong class="fs-4 text-dark"><?= $moneda ?><?= number_format($venta['total'], 2) ?></strong>
+                        <div class="d-flex flex-wrap justify-content-md-end gap-1 mt-2">
+                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill detail-button" data-id="<?= (int) $venta['id'] ?>" data-total="<?= htmlspecialchars($moneda . number_format($venta['total'], 2), ENT_QUOTES) ?>" data-client="<?= htmlspecialchars($venta['cliente'], ENT_QUOTES) ?>"><i class="fas fa-eye me-1"></i>Detalle</button>
+                            <a href="/ticket/generar/<?= (int)$venta['id'] ?>" target="_blank" class="btn btn-sm btn-outline-danger rounded-pill" title="Descargar ticket térmico"><i class="fas fa-receipt me-1"></i>80 mm</a>
+                            <a href="/ticket/generarA4/<?= (int)$venta['id'] ?>" target="_blank" class="btn btn-sm btn-outline-success rounded-pill" title="Descargar comprobante A4"><i class="fas fa-file-pdf me-1"></i>A4</a>
+                        </div>
+                    </div>
                 </div>
             </article>
         <?php endforeach; ?>

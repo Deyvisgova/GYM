@@ -20,6 +20,7 @@
                         <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
                     </div>
                 <?php endif; ?>
+                <?php if(isset($_GET['error'])): ?><div class="alert alert-danger">Revise el RUC, razón social y ubigeo.</div><?php endif; ?>
 
                 <div class="card shadow">
                     <div class="card-header bg-dark text-white">
@@ -50,7 +51,7 @@
                             <div class="row">
                                 <div class="col-md-8 mb-3">
                                     <label class="form-label">Nombre del Gimnasio</label>
-                                    <input type="text" class="form-control" name="nombre" value="<?= $datos['nombre_sistema'] ?>" required>
+                                    <input type="text" class="form-control" name="nombre" value="<?= htmlspecialchars($datos['nombre_sistema']) ?>" required>
                                 </div>
                                 <div class="col-md-4 mb-3">
                                     <label class="form-label fw-bold text-success">Símbolo Moneda</label>
@@ -61,7 +62,7 @@
                             <div class="row">
                                 <div class="col-md-6 mb-3">
                                     <label class="form-label">RUC / NIT</label>
-                                    <input type="text" class="form-control" name="ruc" value="<?= $datos['ruc'] ?>" required>
+                                    <input type="text" inputmode="numeric" maxlength="11" pattern="\d{11}" class="form-control" name="ruc" value="<?= htmlspecialchars($datos['ruc']) ?>" required>
                                 </div>
                                 <div class="col-md-6 mb-3">
                                     <label class="form-label">Teléfono</label>
@@ -70,8 +71,18 @@
                             </div>
 
                             <div class="mb-3">
+                                <label class="form-label">Razón social registrada en SUNAT</label>
+                                <input type="text" class="form-control" name="razon_social" value="<?= htmlspecialchars($datos['razon_social'] ?? '') ?>" required>
+                            </div>
+
+                            <div class="mb-3">
                                 <label class="form-label">Dirección</label>
-                                <input type="text" class="form-control" name="direccion" value="<?= $datos['direccion'] ?>">
+                                <input type="text" class="form-control" name="direccion" value="<?= htmlspecialchars($datos['direccion']) ?>" required>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">Ubigeo fiscal</label>
+                                <input type="text" inputmode="numeric" maxlength="6" pattern="\d{6}" class="form-control" name="ubigeo" value="<?= htmlspecialchars($datos['ubigeo'] ?? '') ?>" placeholder="Ej. 150101">
                             </div>
 
                             <div class="mb-3">

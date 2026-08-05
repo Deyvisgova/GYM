@@ -36,13 +36,17 @@ class Producto {
     }
 
     public function agregar($datos) {
-        $stmt = $this->conn->prepare("INSERT INTO productos (categoria_id, codigo, nombre, tipo_item, controla_stock, precio_compra, precio_venta, stock, stock_minimo, foto, estado) 
-                                      VALUES (:categoria_id, :codigo, :nombre, :tipo_item, :controla_stock, :precio_compra, :precio_venta, 0, :stock_minimo, :foto, 'activo')");
+        $stmt = $this->conn->prepare("INSERT INTO productos (categoria_id,codigo,nombre,tipo_item,controla_stock,afectacion_igv,unidad_medida_sunat,codigo_sunat,precio_incluye_igv,precio_compra,precio_venta,stock,stock_minimo,foto,estado)
+                                      VALUES (:categoria_id,:codigo,:nombre,:tipo_item,:controla_stock,:afectacion_igv,:unidad_medida_sunat,:codigo_sunat,:precio_incluye_igv,:precio_compra,:precio_venta,0,:stock_minimo,:foto,'activo')");
         $stmt->bindParam(':categoria_id', $datos['categoria_id']);
         $stmt->bindParam(':codigo',       $datos['codigo']);
         $stmt->bindParam(':nombre',       $datos['nombre']);
         $stmt->bindParam(':tipo_item',    $datos['tipo_item']);
         $stmt->bindParam(':controla_stock',$datos['controla_stock']);
+        $stmt->bindParam(':afectacion_igv',$datos['afectacion_igv']);
+        $stmt->bindParam(':unidad_medida_sunat',$datos['unidad_medida_sunat']);
+        $stmt->bindParam(':codigo_sunat',$datos['codigo_sunat']);
+        $stmt->bindParam(':precio_incluye_igv',$datos['precio_incluye_igv']);
         $stmt->bindParam(':precio_compra',$datos['precio_compra']);
         $stmt->bindParam(':precio_venta', $datos['precio_venta']);
         $stmt->bindParam(':stock_minimo', $datos['stock_minimo']);
@@ -53,12 +57,12 @@ class Producto {
 
     public function actualizar($datos) {
         if (!empty($datos['foto'])) {
-            $stmt = $this->conn->prepare("UPDATE productos SET categoria_id = :categoria_id, codigo = :codigo, nombre = :nombre, tipo_item = :tipo_item, controla_stock = :controla_stock,
+            $stmt = $this->conn->prepare("UPDATE productos SET categoria_id=:categoria_id,codigo=:codigo,nombre=:nombre,tipo_item=:tipo_item,controla_stock=:controla_stock,afectacion_igv=:afectacion_igv,unidad_medida_sunat=:unidad_medida_sunat,codigo_sunat=:codigo_sunat,precio_incluye_igv=:precio_incluye_igv,
                                           precio_compra = :precio_compra, precio_venta = :precio_venta, stock_minimo = :stock_minimo, foto = :foto 
                                           WHERE id = :id");
             $stmt->bindParam(':foto', $datos['foto']);
         } else {
-            $stmt = $this->conn->prepare("UPDATE productos SET categoria_id = :categoria_id, codigo = :codigo, nombre = :nombre, tipo_item = :tipo_item, controla_stock = :controla_stock,
+            $stmt = $this->conn->prepare("UPDATE productos SET categoria_id=:categoria_id,codigo=:codigo,nombre=:nombre,tipo_item=:tipo_item,controla_stock=:controla_stock,afectacion_igv=:afectacion_igv,unidad_medida_sunat=:unidad_medida_sunat,codigo_sunat=:codigo_sunat,precio_incluye_igv=:precio_incluye_igv,
                                           precio_compra = :precio_compra, precio_venta = :precio_venta, stock_minimo = :stock_minimo 
                                           WHERE id = :id");
         }
@@ -68,6 +72,10 @@ class Producto {
         $stmt->bindParam(':nombre',       $datos['nombre']);
         $stmt->bindParam(':tipo_item',    $datos['tipo_item']);
         $stmt->bindParam(':controla_stock',$datos['controla_stock']);
+        $stmt->bindParam(':afectacion_igv',$datos['afectacion_igv']);
+        $stmt->bindParam(':unidad_medida_sunat',$datos['unidad_medida_sunat']);
+        $stmt->bindParam(':codigo_sunat',$datos['codigo_sunat']);
+        $stmt->bindParam(':precio_incluye_igv',$datos['precio_incluye_igv']);
         $stmt->bindParam(':precio_compra',$datos['precio_compra']);
         $stmt->bindParam(':precio_venta', $datos['precio_venta']);
         $stmt->bindParam(':stock_minimo', $datos['stock_minimo']);

@@ -390,7 +390,16 @@ $config = Configuracion::getInfo();
         <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm mx-4 mt-3" role="alert">
             <i class="fas fa-exclamation-circle me-2"></i>
             <?php
-                $errors = ['carrito_vacio' => 'El carrito está vacío.', 'error_procesar' => 'Error al procesar la venta.'];
+                $errors = [
+                    'carrito_vacio' => 'El carrito está vacío.', 'error_procesar' => 'Error al procesar la venta.',
+                    'descuento_invalido' => 'El descuento no es válido.', 'descuento_no_autorizado' => 'No tiene permiso para aplicar descuentos.',
+                    'efectivo_requerido' => 'Ingrese el efectivo recibido.', 'efectivo_insuficiente' => 'El efectivo recibido no cubre el total.',
+                    'referencia_requerida' => 'Ingrese la referencia del pago.', 'ruc_requerido' => 'La factura requiere un cliente con RUC.',
+                    'dni_requerido_boleta' => 'Las boletas mayores a S/700.00 requieren DNI y nombre del cliente.',
+                    'cliente_invalido' => 'El cliente seleccionado no es válido.', 'producto_no_disponible' => 'Un producto cambió o ya no está disponible.',
+                    'caja_cerrada' => 'La caja ya no se encuentra abierta.', 'stock_insuficiente' => 'El stock disponible cambió. Revise el carrito.',
+                    'serie_no_configurada' => 'No existe una serie activa para el comprobante seleccionado.',
+                ];
                 echo $errors[$_GET['error']] ?? 'Error desconocido.';
             ?>
             <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
@@ -419,7 +428,7 @@ $config = Configuracion::getInfo();
             <div class="product-grid-container">
                 <div class="row g-3" id="productGrid">
                     <?php foreach ($productos as $p): ?>
-                    <div class="col-6 col-md-4 col-xl-3 product-item" data-cat="<?= $p['categoria_id'] ?>" data-nombre="<?= strtolower($p['nombre']) ?>">
+                    <div class="col-6 col-md-4 col-xl-3 product-item" data-cat="<?= (int)$p['categoria_id'] ?>" data-nombre="<?= htmlspecialchars(mb_strtolower($p['nombre']), ENT_QUOTES, 'UTF-8') ?>">
                         <?php
                             $stockVendible = (int) ($p['stock_vendible'] ?? $p['stock'] ?? 0);
                             $disponible = empty($p['controla_stock']) || $stockVendible > 0;
@@ -427,14 +436,14 @@ $config = Configuracion::getInfo();
                         <div class="card product-card h-100 <?= !$disponible ? 'out-of-stock' : '' ?>"
                              onclick="<?= $disponible ? 'agregarAlCarrito(' . $p['id'] . ')' : '' ?>">
                             <?php if(!empty($p['foto'])): ?>
-                                <img src="/img/productos/<?= $p['foto'] ?>" class="card-img-top" alt="<?= $p['nombre'] ?>">
+                                <img src="/img/productos/<?= rawurlencode(basename($p['foto'])) ?>" class="card-img-top" alt="<?= htmlspecialchars($p['nombre'], ENT_QUOTES, 'UTF-8') ?>">
                             <?php else: ?>
                                 <div class="product-placeholder-img">
                                     <i class="fas fa-box fa-2x text-muted opacity-50"></i>
                                 </div>
                             <?php endif; ?>
                             <div class="card-body p-3">
-                                <p class="card-title fw-bold text-dark mb-1 small"><?= $p['nombre'] ?></p>
+                                <p class="card-title fw-bold text-dark mb-1 small"><?= htmlspecialchars($p['nombre'], ENT_QUOTES, 'UTF-8') ?></p>
                                 <div class="d-flex justify-content-between align-items-center">
                                     <span class="fw-bolder text-primary fs-5"><?= $config['moneda'] ?><?= number_format($p['precio_venta'], 2) ?></span>
                                     <?php if(empty($p['controla_stock'])): ?>
@@ -531,19 +540,19 @@ $config = Configuracion::getInfo();
                 </div>
 
                 <!-- Discount -->
+                <?php if (($_SESSION['user_rol'] ?? '') === 'admin'): ?>
                 <div class="d-flex align-items-center gap-2 mb-2 p-2 bg-light rounded-3 border">
                     <label class="text-muted fw-semibold small text-uppercase mb-0 flex-shrink-0"><i class="fas fa-tag me-1"></i>Descuento</label>
                     <input type="number" id="discountInput" min="0" step="0.01" class="form-control form-control-sm text-end fw-bold border-0 bg-transparent" style="max-width:100px;" placeholder="0.00" oninput="recalcularTotal()">
                     <span class="text-muted small"><?= $config['moneda'] ?></span>
                 </div>
+                <?php endif; ?>
 
-                <div class="tax-preview mb-3 d-flex justify-content-between align-items-center gap-2" id="taxPreview">
-                    <div>
-                        <span class="badge bg-success bg-opacity-10 text-success rounded-pill mb-1">Exonerado</span>
-                        <div class="text-muted" style="font-size:0.68rem;">Operación exonerada · IGV <?= $config['moneda'] ?>0.00</div>
-                    </div>
-                    <strong class="text-success" id="exoneratedAmount"><?= $config['moneda'] ?>0.00</strong>
-                    <span id="igvAmount" class="d-none"><?= $config['moneda'] ?>0.00</span>
+                <div class="tax-preview mb-3" id="taxPreview">
+                    <div class="d-flex justify-content-between small"><span>Base gravada</span><strong id="taxableAmount"><?= $config['moneda'] ?>0.00</strong></div>
+                    <div class="d-flex justify-content-between small"><span>IGV incluido (18%)</span><strong id="igvAmount"><?= $config['moneda'] ?>0.00</strong></div>
+                    <div class="d-flex justify-content-between small" id="exoneratedRow"><span>Exonerado</span><strong id="exoneratedAmount"><?= $config['moneda'] ?>0.00</strong></div>
+                    <div class="d-flex justify-content-between small" id="unaffectedRow"><span>Inafecto</span><strong id="unaffectedAmount"><?= $config['moneda'] ?>0.00</strong></div>
                 </div>
 
                 <!-- Total a Pagar -->
@@ -556,7 +565,7 @@ $config = Configuracion::getInfo();
                 <div class="mb-3 p-3 bg-light rounded-4 border" id="cashCalculator">
                     <div class="row g-2 align-items-center">
                         <div class="col-6 text-center">
-                            <label class="text-muted fw-bold small text-uppercase mb-1">Efectivo Recibido <span class="fw-normal">(opcional)</span></label>
+                            <label class="text-muted fw-bold small text-uppercase mb-1">Efectivo recibido</label>
                             <div class="cash-input-wrap">
                                 <input type="number" min="0" step="0.01" class="form-control" id="cashReceived" placeholder="0.00">
                             </div>
@@ -581,13 +590,26 @@ $config = Configuracion::getInfo();
                     </button>
                 </div>
 
+                <div class="mb-3 d-none" id="paymentReferencePanel">
+                    <label class="form-label small fw-bold mb-1" id="paymentReferenceLabel">Referencia de pago</label>
+                    <input type="text" maxlength="100" class="form-control" id="paymentReference" placeholder="Número de operación">
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-bold mb-1" for="additionalInformation">Información</label>
+                    <textarea class="form-control" id="additionalInformation" name="informacion_adicional" form="checkoutForm" maxlength="500" rows="2" placeholder="Ej.: atención a Administración, orden de compra, sede o indicación para el cliente"></textarea>
+                    <div class="form-text">Opcional. Se imprimirá en los formatos A4 y térmico.</div>
+                </div>
+
                 <!-- Checkout Button -->
                 <form id="checkoutForm" action="/pos/procesarVenta" method="POST">
                     <input type="hidden" name="metodo_pago" id="metodoPago" value="efectivo">
                     <input type="hidden" name="socio_id" id="socioId">
                     <input type="hidden" name="cliente_id" id="clienteId">
                     <input type="hidden" name="descuento" id="descuentoHidden" value="0">
-                    <input type="hidden" id="previewDocumentType" value="boleta">
+                    <input type="hidden" name="tipo_comprobante" id="previewDocumentType" value="boleta">
+                    <input type="hidden" name="referencia_pago" id="referenciaPagoHidden">
+                    <input type="hidden" name="efectivo_recibido" id="efectivoRecibidoHidden">
                     <input type="hidden" id="previewFiscalDocument">
                     <input type="hidden" id="previewFiscalName">
                     <button type="button" id="btnCobrar" class="btn btn-primary py-2 fw-bolder fs-5 w-100 rounded-4 shadow-sm mt-1 d-flex align-items-center justify-content-center" onclick="confirmarVenta()">
@@ -666,8 +688,8 @@ $config = Configuracion::getInfo();
 
     <script>
     // Cart state
-    let cart = <?= json_encode($carrito) ?>;
-    let moneda = '<?= $config['moneda'] ?>';
+    let cart = <?= json_encode($carrito, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    let moneda = <?= json_encode($config['moneda'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     let metodoPagoActual = 'efectivo';
     let totalBruto = <?= $totalCarrito ?>;
     let totalActual = <?= $totalCarrito ?>;
@@ -682,13 +704,29 @@ $config = Configuracion::getInfo();
     };
 
     function recalcularTotal() {
-        const descuento = parseFloat(document.getElementById('discountInput').value) || 0;
+        const descuentoInput = document.getElementById('discountInput');
+        const descuento = descuentoInput ? (parseFloat(descuentoInput.value) || 0) : 0;
         totalActual = Math.max(0, totalBruto - descuento);
         document.getElementById('totalAmount').textContent = moneda + totalActual.toFixed(2);
         document.getElementById('subtotalAmount').textContent = moneda + totalBruto.toFixed(2);
-        document.getElementById('exoneratedAmount').textContent = moneda + totalActual.toFixed(2);
-        document.getElementById('igvAmount').textContent = moneda + '0.00';
-        document.getElementById('descuentoHidden').value = descuento.toFixed(2);
+        const factor = totalBruto > 0 ? totalActual / totalBruto : 0;
+        let gravadoFinal = 0, exonerado = 0, inafecto = 0;
+        Object.values(cart).forEach(item => {
+            const monto = Number(item.precio) * Number(item.cantidad) * factor;
+            const afectacion = String(item.afectacion_igv || '10');
+            if (afectacion.startsWith('1')) gravadoFinal += monto;
+            else if (afectacion.startsWith('2')) exonerado += monto;
+            else inafecto += monto;
+        });
+        const baseGravada = gravadoFinal / 1.18;
+        const igv = gravadoFinal - baseGravada;
+        document.getElementById('taxableAmount').textContent = moneda + baseGravada.toFixed(2);
+        document.getElementById('igvAmount').textContent = moneda + igv.toFixed(2);
+        document.getElementById('exoneratedAmount').textContent = moneda + exonerado.toFixed(2);
+        document.getElementById('unaffectedAmount').textContent = moneda + inafecto.toFixed(2);
+        document.getElementById('exoneratedRow').classList.toggle('d-none', exonerado < 0.005);
+        document.getElementById('unaffectedRow').classList.toggle('d-none', inafecto < 0.005);
+        document.getElementById('descuentoHidden').value = Math.min(Math.max(0, descuento), totalBruto).toFixed(2);
         calcularVuelto();
     }
 
@@ -944,7 +982,7 @@ $config = Configuracion::getInfo();
         cartDiv.innerHTML = items.map(item => `
             <div class="cart-item">
                 <div class="d-flex justify-content-between align-items-start mb-1">
-                    <span class="item-name">${item.nombre}</span>
+                    <span class="item-name">${escapeHtml(item.nombre)}</span>
                     <button class="btn btn-sm p-0 text-muted ms-2 border-0 bg-transparent hover-danger" onclick="eliminarDelCarrito(${item.id})">
                         <i class="fas fa-times fs-5"></i>
                     </button>
@@ -973,6 +1011,8 @@ $config = Configuracion::getInfo();
         document.querySelectorAll('.metodo-btn').forEach(b => b.classList.remove('active-metodo'));
         document.getElementById('btn' + metodo.charAt(0).toUpperCase() + metodo.slice(1)).classList.add('active-metodo');
         document.getElementById('cashCalculator').style.display = metodo === 'efectivo' ? 'block' : 'none';
+        document.getElementById('paymentReferencePanel').classList.toggle('d-none', metodo === 'efectivo');
+        document.getElementById('paymentReferenceLabel').textContent = metodo === 'tarjeta' ? 'Número de operación / voucher' : 'Número de operación Yape / Plin';
         calcularVuelto();
     }
 
@@ -1007,13 +1047,24 @@ $config = Configuracion::getInfo();
             const cashInput = document.getElementById('cashReceived');
             const valorIngresado = cashInput.value.trim();
             const recibido = parseFloat(cashInput.value);
-            if (valorIngresado !== '' && (!Number.isFinite(recibido) || recibido < totalActual)) {
+            if (valorIngresado === '' || !Number.isFinite(recibido) || recibido < totalActual) {
                 cashInput.classList.add('is-invalid');
                 cashInput.focus();
                 calcularVuelto();
                 return;
             }
             cashInput.classList.remove('is-invalid');
+            document.getElementById('efectivoRecibidoHidden').value = recibido.toFixed(2);
+            document.getElementById('referenciaPagoHidden').value = '';
+        } else {
+            const referencia = document.getElementById('paymentReference').value.trim();
+            if (!referencia) {
+                showNotification('Ingrese el número de operación del pago.', 'warning');
+                document.getElementById('paymentReference').focus();
+                return;
+            }
+            document.getElementById('referenciaPagoHidden').value = referencia;
+            document.getElementById('efectivoRecibidoHidden').value = '';
         }
 
         syncFiscalPreview();
@@ -1021,6 +1072,18 @@ $config = Configuracion::getInfo();
             const isValidRuc = document.getElementById('documentType').value === 'ruc' && clienteFiscal.documento.length === 11;
             if (!isValidRuc || !clienteFiscal.nombre) {
                 showNotification('Para preparar una factura ingrese un RUC de 11 dígitos y la razón social.', 'warning');
+                return;
+            }
+        }
+        if (tipoComprobanteActual === 'boleta' && totalActual > 700) {
+            const isValidDni = document.getElementById('documentType').value === 'dni'
+                && /^\d{8}$/.test(clienteFiscal.documento)
+                && clienteFiscal.nombre.trim() !== '';
+            if (!isValidDni) {
+                showNotification('Para una boleta mayor a S/700.00 ingrese el DNI y nombre del cliente.', 'warning');
+                document.getElementById('documentType').value = 'dni';
+                syncLookupType();
+                document.getElementById('documentNumber').focus();
                 return;
             }
         }
@@ -1034,21 +1097,27 @@ $config = Configuracion::getInfo();
             }
         }
 
-        const descuento = parseFloat(document.getElementById('discountInput').value) || 0;
+        const descuentoInput = document.getElementById('discountInput');
+        const descuento = descuentoInput ? (parseFloat(descuentoInput.value) || 0) : 0;
+        if (descuento < 0 || descuento > totalBruto) {
+            showNotification('El descuento debe estar entre 0 y el subtotal.', 'warning');
+            descuentoInput.focus();
+            return;
+        }
         document.getElementById('descuentoHidden').value = descuento.toFixed(2);
 
         // Set confirm modal details
         document.getElementById('confirmTotal').textContent = moneda + totalActual.toFixed(2);
         const documentLabels = {
             nota: 'Nota de venta',
-            boleta: 'Boleta electrónica',
-            factura: 'Factura electrónica'
+            boleta: 'Boleta',
+            factura: 'Factura'
         };
         document.getElementById('confirmDocumentType').textContent = documentLabels[tipoComprobanteActual];
 
         const fiscalCustomer = document.getElementById('confirmFiscalCustomer');
         if (tipoComprobanteActual === 'nota') {
-            fiscalCustomer.innerHTML = '<span class="text-muted">Venta interna sin comprobante electrónico.</span>';
+            fiscalCustomer.innerHTML = '<span class="text-muted">Venta interna con nota de venta.</span>';
         } else {
             const customerName = clienteFiscal.nombre || 'Público general';
             const customerDocument = clienteFiscal.documento || 'Sin documento';
@@ -1056,12 +1125,14 @@ $config = Configuracion::getInfo();
                 <div class="fw-bold text-dark mb-1"><i class="fas fa-user me-1 text-primary"></i>${escapeHtml(customerName)}</div>
                 <div class="text-muted">${escapeHtml(document.getElementById('documentType').value.toUpperCase())}: ${escapeHtml(customerDocument)}</div>
                 ${clienteFiscal.direccion ? `<div class="text-muted"><i class="fas fa-map-marker-alt me-1"></i>${escapeHtml(clienteFiscal.direccion)}</div>` : ''}
-                <div class="text-success fw-semibold mt-1">Operación exonerada · IGV ${moneda}0.00</div>
+                <div class="text-success fw-semibold mt-1">El precio final incluye los impuestos aplicables según cada producto.</div>
             `;
         }
 
-        let detalles = Object.values(cart).map(i => `• ${i.nombre} x${i.cantidad} = ${moneda}${(i.precio * i.cantidad).toFixed(2)}`).join('<br>');
+        let detalles = Object.values(cart).map(i => `• ${escapeHtml(i.nombre)} x${Number(i.cantidad)} = ${escapeHtml(moneda)}${(Number(i.precio) * Number(i.cantidad)).toFixed(2)}`).join('<br>');
         if (descuento > 0) detalles += `<br><strong class="text-danger">Descuento aplicado: -${moneda}${descuento.toFixed(2)}</strong>`;
+        const informacionAdicional = document.getElementById('additionalInformation').value.trim();
+        if (informacionAdicional) detalles += `<hr class="my-2"><strong>Información:</strong><br>${escapeHtml(informacionAdicional)}`;
         document.getElementById('confirmDetalles').innerHTML = detalles;
 
         new bootstrap.Modal(document.getElementById('confirmModal')).show();
@@ -1069,7 +1140,7 @@ $config = Configuracion::getInfo();
 
     function showNotification(msg, type) {
         const el = document.getElementById('posNotification');
-        el.innerHTML = `<div class="alert alert-${type} shadow-lg border-0 fw-semibold"><i class="fas fa-info-circle me-2"></i>${msg}</div>`;
+        el.innerHTML = `<div class="alert alert-${type} shadow-lg border-0 fw-semibold"><i class="fas fa-info-circle me-2"></i>${escapeHtml(msg)}</div>`;
         el.style.display = 'block';
         setTimeout(() => { el.style.display = 'none'; }, 2500);
     }

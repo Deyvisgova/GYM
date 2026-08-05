@@ -1,6 +1,12 @@
 <?php
 require_once '../app/models/Configuracion.php';
 $config = Configuracion::getInfo();
+$esElectronico = !empty($venta['comprobante_electronico_id']);
+$tipoComprobante = strtolower((string)($venta['tipo_comprobante'] ?? 'nota'));
+$nombreComprobante = $tipoComprobante === 'factura' ? 'Factura electrónica' : ($tipoComprobante === 'boleta' ? 'Boleta de venta electrónica' : 'Nota de venta');
+$numeroComprobante = $esElectronico
+    ? $venta['comprobante_serie'] . '-' . str_pad((string)$venta['comprobante_correlativo'], 8, '0', STR_PAD_LEFT)
+    : '#' . str_pad((string)$venta['id'], 6, '0', STR_PAD_LEFT);
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -185,17 +191,20 @@ $config = Configuracion::getInfo();
                 <?php if (!empty($config['logo'])): ?>
                     <img src="/img/<?= $config['logo'] ?>" height="40" style="margin-bottom: 0.7rem; filter: brightness(0) invert(1) opacity(0.85);" alt="Logo">
                 <?php endif; ?>
-                <div class="ticket-num">Comprobante de Venta</div>
+                <div class="ticket-num"><?= htmlspecialchars($nombreComprobante) ?></div>
                 <h2><?= $config['moneda'] ?><?= number_format($venta['total'], 2) ?></h2>
-                <small><i class="fas fa-check-circle me-1"></i> Venta procesada exitosamente</small>
+                <small><i class="fas fa-check-circle me-1"></i> Venta registrada</small>
             </div>
 
             <!-- Info rows -->
             <div class="ticket-body">
                 <div class="ticket-row">
-                    <span class="label">N° Ticket</span>
-                    <span class="val">#<?= str_pad($venta['id'], 6, '0', STR_PAD_LEFT) ?></span>
+                    <span class="label">Número</span>
+                    <span class="val"><?= htmlspecialchars($numeroComprobante) ?></span>
                 </div>
+                <?php if (!empty($config['ruc'])): ?>
+                <div class="ticket-row"><span class="label">RUC emisor</span><span class="val"><?= htmlspecialchars($config['ruc']) ?></span></div>
+                <?php endif; ?>
                 <div class="ticket-row">
                     <span class="label">Fecha</span>
                     <span class="val"><?= date('d/m/Y H:i', strtotime($venta['fecha'])) ?></span>
@@ -209,6 +218,16 @@ $config = Configuracion::getInfo();
                     <span class="val"><?= htmlspecialchars($venta['cliente']) ?></span>
                 </div>
                 <div class="ticket-row">
+                    <span class="label">Comprobante</span>
+                    <span class="val"><?= htmlspecialchars($nombreComprobante) ?></span>
+                </div>
+                <?php if (!empty($venta['numero_documento'])): ?>
+                <div class="ticket-row">
+                    <span class="label"><?= strtoupper(htmlspecialchars($venta['tipo_documento'])) ?></span>
+                    <span class="val"><?= htmlspecialchars($venta['numero_documento']) ?></span>
+                </div>
+                <?php endif; ?>
+                <div class="ticket-row">
                     <span class="label">Método de Pago</span>
                     <span class="val">
                         <?php 
@@ -219,6 +238,19 @@ $config = Configuracion::getInfo();
                         <?= $venta['metodo_pago'] === 'billetera' ? 'Billetera (Yape / Plin)' : ucfirst($venta['metodo_pago']) ?>
                     </span>
                 </div>
+                <?php if (!empty($venta['referencia_pago'])): ?>
+                <div class="ticket-row"><span class="label">Operación</span><span class="val"><?= htmlspecialchars($venta['referencia_pago']) ?></span></div>
+                <?php endif; ?>
+                <?php if (!empty($venta['informacion_adicional'])): ?>
+                <div class="ticket-row" style="display:block">
+                    <span class="label d-block mb-1">Información</span>
+                    <span class="val d-block" style="overflow-wrap:anywhere"><?= nl2br(htmlspecialchars($venta['informacion_adicional'])) ?></span>
+                </div>
+                <?php endif; ?>
+                <?php if ($venta['metodo_pago'] === 'efectivo' && $venta['efectivo_recibido'] !== null): ?>
+                <div class="ticket-row"><span class="label">Recibido</span><span class="val"><?= $config['moneda'] ?><?= number_format($venta['efectivo_recibido'], 2) ?></span></div>
+                <div class="ticket-row"><span class="label">Vuelto</span><span class="val"><?= $config['moneda'] ?><?= number_format($venta['vuelto'], 2) ?></span></div>
+                <?php endif; ?>
 
                 <!-- Products List -->
                 <div class="ticket-items-header">
@@ -229,13 +261,19 @@ $config = Configuracion::getInfo();
                 <div class="ticket-item">
                     <div>
                         <div class="product-name"><?= htmlspecialchars($d['producto']) ?></div>
-                        <div class="product-meta"><?= $d['cantidad'] ?> × <?= $config['moneda'] ?><?= number_format($d['precio_unitario'], 2) ?></div>
+                        <div class="product-meta"><?= $d['cantidad'] ?> × <?= $config['moneda'] ?><?= number_format($d['precio_unitario'], 2) ?> · U.M. <?= htmlspecialchars(strtoupper($d['unidad_medida_sunat'] ?: 'NIU')) ?></div>
                     </div>
                     <div class="product-total"><?= $config['moneda'] ?><?= number_format($d['subtotal'], 2) ?></div>
                 </div>
                 <?php endforeach; ?>
 
                 <!-- Total -->
+                <div class="ticket-row"><span class="label">Subtotal</span><span class="val"><?= $config['moneda'] ?><?= number_format((float)$venta['total'] + (float)($venta['descuento'] ?? 0), 2) ?></span></div>
+                <div class="ticket-row"><span class="label">Descuento total</span><span class="val text-danger">-<?= $config['moneda'] ?><?= number_format((float)($venta['descuento'] ?? 0), 2) ?></span></div>
+                <div class="ticket-row"><span class="label">Operaciones gravadas</span><span class="val"><?= $config['moneda'] ?><?= number_format((float)($venta['total_gravado'] ?? 0), 2) ?></span></div>
+                <div class="ticket-row"><span class="label">Operaciones exoneradas</span><span class="val"><?= $config['moneda'] ?><?= number_format((float)($venta['total_exonerado'] ?? 0), 2) ?></span></div>
+                <div class="ticket-row"><span class="label">Operaciones inafectas</span><span class="val"><?= $config['moneda'] ?><?= number_format((float)($venta['total_inafecto'] ?? 0), 2) ?></span></div>
+                <div class="ticket-row"><span class="label">IGV (18%)</span><span class="val"><?= $config['moneda'] ?><?= number_format((float)($venta['total_igv'] ?? 0), 2) ?></span></div>
                 <div class="ticket-total">
                     <div>
                         <div class="total-label">Total Pagado</div>
@@ -265,18 +303,18 @@ $config = Configuracion::getInfo();
 
             <hr class="my-0">
 
-            <a href="javascript:window.print()" class="btn-action btn-action-print">
-                <div class="action-icon" style="background: rgba(99,102,241,0.1);">
-                    <i class="fas fa-print text-primary"></i>
-                </div>
-                <span>Imprimir Ticket</span>
-            </a>
-
             <a href="/ticket/generar/<?= $venta['id'] ?>" target="_blank" class="btn-action btn-action-pdf">
                 <div class="action-icon" style="background: rgba(239,68,68,0.1);">
                     <i class="fas fa-file-pdf text-danger"></i>
                 </div>
-                <span>Descargar PDF</span>
+                <span>PDF térmico 80 mm</span>
+            </a>
+
+            <a href="/ticket/generarA4/<?= $venta['id'] ?>" target="_blank" class="btn-action btn-action-print">
+                <div class="action-icon" style="background: rgba(99,102,241,0.1);">
+                    <i class="fas fa-file-invoice text-primary"></i>
+                </div>
+                <span>PDF A4</span>
             </a>
 
             <a href="/pos/index" class="btn-action btn-action-new">

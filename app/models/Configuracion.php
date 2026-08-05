@@ -19,8 +19,10 @@ class Configuracion {
     public function actualizar($datos) {
         $query = "UPDATE " . $this->table_name . " 
                  SET nombre_sistema = :nombre, 
+                     razon_social = :razon_social,
                      ruc = :ruc, 
                      direccion = :dir, 
+                     ubigeo = :ubigeo,
                      telefono = :tel, 
                      email = :email, 
                      logo = :logo,
@@ -29,14 +31,18 @@ class Configuracion {
         
         $stmt = $this->conn->prepare($query);
         $stmt->bindParam(":nombre", $datos['nombre']);
+        $stmt->bindParam(":razon_social", $datos['razon_social']);
         $stmt->bindParam(":ruc", $datos['ruc']);
         $stmt->bindParam(":dir", $datos['direccion']);
+        $stmt->bindParam(":ubigeo", $datos['ubigeo']);
         $stmt->bindParam(":tel", $datos['telefono']);
         $stmt->bindParam(":email", $datos['email']);
         $stmt->bindParam(":logo", $datos['logo']);
         $stmt->bindParam(":moneda", $datos['moneda']); // Nuevo
         
-        return $stmt->execute();
+        $ok=$stmt->execute();
+        if($ok){$sync=$this->conn->prepare("UPDATE facturacion_configuracion SET ruc=:ruc,razon_social=:razon,nombre_comercial=:comercial,direccion_fiscal=:direccion,ubigeo=:ubigeo,igv_porcentaje=18 WHERE id=1");$sync->execute(['ruc'=>$datos['ruc'],'razon'=>$datos['razon_social'],'comercial'=>$datos['nombre'],'direccion'=>$datos['direccion'],'ubigeo'=>$datos['ubigeo']?:null]);}
+        return $ok;
     }
 
     public static function getInfo() {

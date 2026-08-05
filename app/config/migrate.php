@@ -4,7 +4,9 @@ $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
 $columns = [
     'ruc' => 'VARCHAR(20) NULL',
+    'razon_social' => 'VARCHAR(255) NULL',
     'direccion' => 'VARCHAR(255) NULL',
+    'ubigeo' => 'VARCHAR(6) NULL',
     'telefono' => 'VARCHAR(20) NULL',
     'email' => 'VARCHAR(100) NULL',
     'logo' => 'VARCHAR(255) NULL',

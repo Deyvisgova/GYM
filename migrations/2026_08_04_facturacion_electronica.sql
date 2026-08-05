@@ -1,0 +1,2 @@
+-- Ejecutar mediante app/config/migrate_facturacion_electronica.php para una instalación idempotente.
+-- Crea configuración, series, comprobantes, intentos y clasificación tributaria de productos.

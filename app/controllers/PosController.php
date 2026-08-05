@@ -74,6 +74,7 @@ class PosController {
                         'foto' => $producto['foto'],
                         'controla_stock' => $controlaStock ? 1 : 0,
                         'tipo_item' => $producto['tipo_item'] ?? 'producto'
+                        ,'afectacion_igv' => $producto['afectacion_igv'] ?? '10'
                     ];
                 }
                 echo json_encode(['status' => 'success', 'carrito' => $_SESSION['pos_cart'], 'total' => $this->calcularTotalCarrito()]);
@@ -96,6 +97,10 @@ class PosController {
     }
 
     public function vaciarCarrito() {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            http_response_code(405);
+            exit('Método no permitido');
+        }
         $_SESSION['pos_cart'] = [];
         echo json_encode(['status' => 'success']);
         if(!isset($_POST['ajax'])) {
@@ -146,28 +151,57 @@ class PosController {
                 exit();
             }
 
-            $socio_id = !empty($_POST['socio_id']) ? $_POST['socio_id'] : null;
+            $socio_id = !empty($_POST['socio_id']) ? (int) $_POST['socio_id'] : null;
             $cliente_id = !empty($_POST['cliente_id']) ? (int) $_POST['cliente_id'] : null;
             $metodo_pago = $_POST['metodo_pago'] ?? 'efectivo';
             if (!in_array($metodo_pago, ['efectivo', 'tarjeta', 'billetera'], true)) {
                 $metodo_pago = 'efectivo';
             }
-            $descuento   = floatval($_POST['descuento'] ?? 0);
-            $totalBruto  = $this->calcularTotalCarrito();
-            $total       = max(0, $totalBruto - $descuento);
+            $tipoComprobante = $_POST['tipo_comprobante'] ?? 'boleta';
+            if (!in_array($tipoComprobante, ['nota', 'boleta', 'factura'], true)) {
+                $tipoComprobante = 'boleta';
+            }
+            $referenciaPago = mb_substr(trim($_POST['referencia_pago'] ?? ''), 0, 100);
+            $informacionAdicional = mb_substr(trim($_POST['informacion_adicional'] ?? ''), 0, 500);
+            $descuento = filter_var($_POST['descuento'] ?? 0, FILTER_VALIDATE_FLOAT);
+            $efectivoTexto = trim((string)($_POST['efectivo_recibido'] ?? ''));
+            $efectivoRecibido = $efectivoTexto === '' ? null : filter_var($efectivoTexto, FILTER_VALIDATE_FLOAT, FILTER_NULL_ON_FAILURE);
+            if ($descuento === false || $descuento < 0) {
+                header('Location: /pos/index?error=descuento_invalido');
+                exit();
+            }
+            if (($_SESSION['user_rol'] ?? '') !== 'admin' && $descuento > 0) {
+                header('Location: /pos/index?error=descuento_no_autorizado');
+                exit();
+            }
+            if ($metodo_pago === 'efectivo' && ($efectivoRecibido === null || $efectivoRecibido < 0)) {
+                header('Location: /pos/index?error=efectivo_requerido');
+                exit();
+            }
+            if ($metodo_pago !== 'efectivo' && $referenciaPago === '') {
+                header('Location: /pos/index?error=referencia_requerida');
+                exit();
+            }
             
             // Llamar al modelo pasando la caja actual, socio, total y el carrito
-            $venta_id = $this->ventaModel->registrarVenta($cajaAbierta['id'], $socio_id, $cliente_id, $total, $metodo_pago, $_SESSION['pos_cart'], $descuento, (int)$_SESSION['user_id']);
+            $resultado = $this->ventaModel->registrarVenta(
+                (int) $cajaAbierta['id'], $socio_id, $cliente_id, $metodo_pago,
+                $_SESSION['pos_cart'], (float) $descuento, (int) $_SESSION['user_id'],
+                $tipoComprobante, $referenciaPago, $efectivoRecibido, $informacionAdicional
+            );
             
-            if ($venta_id) {
-                $itemsAudit = array_map(static fn($item) => [
-                    'id' => (int)$item['id'], 'nombre' => $item['nombre'],
-                    'cantidad' => (int)$item['cantidad'], 'precio' => (float)$item['precio']
-                ], array_values($_SESSION['pos_cart']));
+            if ($resultado['ok']) {
+                $venta_id = (int) $resultado['venta_id'];
+                $totalBruto = (float) $resultado['subtotal'];
+                $total = (float) $resultado['total'];
+                $itemsAudit = $resultado['items'];
                 Auditoria::registrar('venta_registrada', 'ventas', 'venta', $venta_id,
                     'Venta registrada por S/' . number_format($total, 2) . ' mediante ' . $metodo_pago . '.', [
                         'caja_id' => (int)$cajaAbierta['id'], 'total_bruto' => $totalBruto,
                         'descuento' => $descuento, 'total' => $total, 'metodo_pago' => $metodo_pago,
+                        'tipo_comprobante' => $tipoComprobante, 'referencia_pago' => $referenciaPago ?: null,
+                        'informacion_adicional' => $informacionAdicional ?: null,
+                        'efectivo_recibido' => $efectivoRecibido, 'vuelto' => $resultado['vuelto'],
                         'socio_id' => $socio_id, 'cliente_id' => $cliente_id, 'items' => $itemsAudit,
                     ]);
                 // Venta exitosa, limpiar carrito
@@ -176,7 +210,7 @@ class PosController {
                 header('Location: /ticket/ver/' . $venta_id);
                 exit();
             } else {
-                header('Location: /pos/index?error=error_procesar');
+                header('Location: /pos/index?error=' . urlencode($resultado['error']));
                 exit();
             }
         }
